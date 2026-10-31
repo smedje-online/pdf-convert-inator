@@ -130,3 +130,45 @@ def test_pandoc_failure_propagates(md, run_calls, monkeypatch):
     monkeypatch.setattr(converter.subprocess, "run", failing_run)
     with pytest.raises(subprocess.CalledProcessError):
         converter.convert(md)
+
+
+def test_output_path_default_next_to_source(tmp_path):
+    src = tmp_path / "a.b.md"
+    assert converter.output_path(src) == tmp_path.resolve() / "a.b.pdf"
+
+
+def test_output_path_explicit_output_wins(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    result = converter.output_path(
+        tmp_path / "a.md", converter.Path("~/o.pdf")
+    )
+    assert result == (tmp_path / "o.pdf").resolve()
+
+
+def test_output_path_relative_dir_follows_source_not_cwd(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    src = tmp_path / "sub" / "A.MD"
+    result = converter.output_path(src, output_dir=converter.Path("pdf"))
+    assert result == tmp_path.resolve() / "sub" / "pdf" / "A.pdf"
+
+
+def test_output_path_absolute_dir_used_directly(tmp_path):
+    target = tmp_path / "out"
+    result = converter.output_path(
+        tmp_path / "sub" / "a.md", output_dir=target
+    )
+    assert result == target.resolve() / "a.pdf"
+
+
+def test_output_path_dir_is_normalised(tmp_path, monkeypatch):
+    src = tmp_path / "a" / "x.md"
+    result = converter.output_path(src, output_dir=converter.Path("../pdf"))
+    assert result == tmp_path.resolve() / "pdf" / "x.pdf"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    result = converter.output_path(src, output_dir=converter.Path("~/o"))
+    assert result == tmp_path.resolve() / "o" / "x.pdf"
+
+
+def test_output_path_does_not_touch_disk(tmp_path):
+    converter.output_path(tmp_path / "a.md", output_dir=converter.Path("new"))
+    assert list(tmp_path.iterdir()) == []
