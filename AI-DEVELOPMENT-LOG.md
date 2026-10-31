@@ -241,21 +241,125 @@ Dette er et eksempel på hensigtsmæssig problemløsning inden for fastlagte ram
 
 ---
 
-## Planlagt – Aktivitet 4: Outputmapper
+## 2026-10-31 – Aktivitet 4: Outputmapper og kollisionskontrol
 
-**Status:** Ikke påbegyndt.
+### 1. Intention
 
-### Foreløbige krav
+At udvide md2pdf med fleksibel placering af genererede PDF-filer ved både enkeltfil- og bulk-konvertering.
 
-- Understøttelse af `--output-dir` ved enkeltfil- og bulk-konvertering.
-- Relative outputmapper fortolkes i forhold til hver enkelt kildefils mappe.
+Det centrale krav var, at relative outputmapper skulle fortolkes i forhold til den enkelte Markdown-fils placering og ikke processens aktuelle arbejdsmappe.
+
+Derudover skulle programmet forhindre, at flere kildefiler utilsigtet overskrev den samme PDF under en bulk-konvertering.
+
+### 2. AI-bidrag
+
+GitHub Copilot, integreret i PyCharm AI Chat, foreslog et design, som bevarede den eksisterende modulstruktur.
+
+Implementeringen omfattede:
+
+- En ny funktion `output_path()` i `converter.py` til beregning af outputstier.
+- Et nyt CLI-argument `--output-dir`.
+- Gensidig udelukkelse mellem `-o` og `--output-dir` gennem `argparse`.
+- Kollisionskontrol af samtlige planlagte outputstier inden første konvertering.
+- Udvidet fejlhåndtering med `OSError`.
+- Fejlmeddelelser, som identificerer den kildefil, der fejlede.
+
+Copilot identificerede selv, at den eksisterende fejlhåndtering ikke dækkede alle de filsystemfejl, som den nye funktionalitet kunne introducere.
+
+Der blev implementeret 15 nye tests fordelt på `test_converter.py` og `test_cli.py`.
+
+### 3. Mine beslutninger
+
+Følgende designvalg blev godkendt efter review:
+
+- Relative outputmapper beregnes i forhold til hver enkelt kildefils mappe.
 - Absolutte outputmapper anvendes direkte.
-- Manglende outputmapper oprettes automatisk.
-- `-o` og `--output-dir` kan ikke kombineres.
-- Eksisterende standardadfærd bevares.
-- Navnekollisioner må ikke medføre utilsigtet overskrivning.
+- `convert()` beholder sin eksisterende signatur.
+- CLI'en sender kun en beregnet outputsti til `convert()`, når `--output-dir` er anvendt.
+- Hvis to kildefiler ville generere samme outputfil, afvises hele kørslen inden første konvertering.
+- Eksisterende PDF-filer må fortsat overskrives ved gentagen konvertering.
+- En filsystemfejl ved én kilde må ikke afbryde behandlingen af øvrige filer.
+- Der introduceres ingen nye klasser, moduler eller generelle abstraktioner.
 
-Design og tests skal godkendes før implementering.
+Der blev også stillet krav om, at tests skulle verificere faktisk systemadfærd, eksempelvis at ingen filer konverteres, når en kollision opdages.
+
+### 4. Verifikation
+
+**Automatiserede tests:**
+
+- 49 bestået.
+- 0 fejlet.
+- 15 nye tests i denne iteration.
+
+Testene omfattede blandt andet:
+
+- Relative og absolutte outputmapper.
+- Outputmapper ved enkeltfil- og bulk-konvertering.
+- Gensidig udelukkelse mellem outputargumenter.
+- Kollisioner mellem forskellige kildefiler.
+- Fortsat bulk-konvertering efter `OSError`.
+- Fejl, hvor en outputmappe allerede eksisterer som almindelig fil.
+
+**Reelle Pandoc-konverteringer:**
+
+Copilot rapporterede vellykket konvertering med både relative og absolutte outputmapper.
+
+Det blev desuden verificeret, at:
+
+- Manglende outputmapper oprettes.
+- Relative outputmapper placeres ved kildefilerne, selvom kommandoen køres fra en anden mappe.
+- Kollisioner medfører exitkode 1 uden genererede PDF-filer.
+- Konflikt mellem `-o` og `--output-dir` medfører exitkode 2.
+- Fejl ved én outputmappe ikke forhindrer konvertering af øvrige filer.
+
+**Uafhængigt code review:**
+
+ChatGPT gennemgik de fire ændrede kildefiler og testfiler.
+
+Implementeringen blev vurderet til at opfylde de aftalte acceptkriterier uden behov for yderligere refaktorering før commit.
+
+Reviewet identificerede enkelte mindre forbedringsmuligheder, men ingen forhold, som blev vurderet til at blokere afslutning af iterationen.
+
+### 5. Refleksion
+
+**Observation 1 – AI kan identificere afledte konsekvenser**
+
+Copilot identificerede selv, at introduktionen af `--output-dir` kunne medføre nye typer filsystemfejl, som den eksisterende exception-håndtering ikke dækkede.
+
+Det illustrerer, at AI kan bidrage med konsekvensanalyse og ikke alene kodegenerering.
+
+Den menneskelige kontrol består fortsat i at vurdere konsekvensernes relevans og formulere de nødvendige acceptkriterier.
+
+**Observation 2 – Verifikation af adfærd frem for implementering**
+
+Kollisionskontrollen skulle ikke blot identificere en konflikt, men forhindre enhver konvertering i den pågældende kørsel.
+
+Derfor blev det et eksplicit testkrav, at `convert()` ikke måtte blive kaldt, når en kollision blev opdaget.
+
+Dette illustrerer betydningen af at formulere tests på baggrund af ønsket systemadfærd frem for den konkrete implementering.
+
+**Observation 3 – Bevarelse af eksisterende arkitektur**
+
+Den nye funktionalitet blev implementeret uden at ændre `convert()`-funktionens signatur eller introducere yderligere moduler.
+
+Det viser, hvordan en eksisterende arkitektur kan udvides gennem små, afgrænsede ændringer.
+
+Samtidig demonstrerer det betydningen af at holde AI-assisteret udvikling inden for et aftalt scope.
+
+**Observation 4 – Uafhængigt review af AI-genereret kode**
+
+Det efterfølgende review identificerede blandt andet, at nogle outputstier beregnes mere end én gang, og at undtagelser under planlægningen ikke håndteres på samme måde som fejl under konverteringen.
+
+Begge observationer blev vurderet som mindre væsentlige i den aktuelle kontekst.
+
+Det illustrerer, at code review ikke nødvendigvis skal føre til yderligere ændringer. En væsentlig del af reviewarbejdet består i at vurdere, hvilke forbedringer der faktisk er nødvendige.
+
+### 6. Opfølgning
+
+- Afslutte iterationen med et Git-commit, hvis dette ikke allerede er gennemført.
+- Afprøve det eksisterende CLI gennem VSCodium Tasks.
+- Observere eventuelle nye behov gennem anvendelse i almindeligt arbejde.
+- Overveje bedre fejlhåndtering ved planlægning af outputstier i en senere iteration.
 
 ---
 
@@ -286,3 +390,19 @@ Den er ikke en fuldstændig registrering af udviklerens handlinger eller GitHub 
 De didaktiske observationer skal derfor betragtes som analytiske refleksioner og foreløbige hypoteser, ikke som dokumenterede læringseffekter.
 
 Git-historik, konkrete kodeændringer, testresultater og eventuelt udvalgte AI-dialoger kan senere anvendes som supplerende dokumentation.
+
+### Fra kodeproduktion til kontrol med systemadfærd
+
+Iteration 3 bidrager med endnu et eksempel på, hvordan AI-assisteret programmering kan ændre udviklerens arbejdsopgaver.
+
+Copilot har varetaget en betydelig del af den konkrete implementering og testudvikling, mens reviewprocessen især har koncentreret sig om:
+
+- Præcisering af forventet systemadfærd.
+- Vurdering af arkitektoniske konsekvenser.
+- Identifikation af potentielle fejlsituationer.
+- Formulering af verificerbare acceptkriterier.
+- Prioritering af nødvendige forbedringer frem for mulige forbedringer.
+
+Det understøtter den foreløbige hypotese om en mulig forskydning fra kodeproduktion mod specifikation, vurdering og verifikation.
+
+Det er dog fortsat en analytisk observation fra udviklingsprocessen og ikke dokumentation for en generel ændring i programmeringskompetencer eller læringseffekt.
