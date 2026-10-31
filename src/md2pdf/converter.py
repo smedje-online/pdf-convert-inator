@@ -1,6 +1,7 @@
 
 import shutil
 import subprocess
+from importlib import resources
 from pathlib import Path
 
 
@@ -28,11 +29,10 @@ def convert(
     else:
         output = output.expanduser().resolve()
 
-    # Project root (development layout)
-    root = Path(__file__).resolve().parents[2]
-
+    # Templates ship inside the package. pandoc.yaml refers to header.tex
+    # via ${.}, so both files must stay in the same directory on disk.
     config = (
-        root / "templates" / template / "pandoc.yaml"
+        resources.files("md2pdf") / "templates" / template / "pandoc.yaml"
     )
 
     if not config.is_file():
