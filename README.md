@@ -159,4 +159,5 @@ Some tests invoke Pandoc and LaTeX and are skipped when these programs are unava
 
 ## License
 
-No license is specified here. Add a `LICENSE` file if you intend to define terms for reuse and redistribution.
+This project is licensed under the MIT License.
+See [LICENSE](LICENSE) for details.
